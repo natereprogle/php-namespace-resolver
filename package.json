@@ -1,6 +1,6 @@
 {
     "name": "php-namespace-resolver-v2",
-    "displayName": "PHP Namespace Resolver",
+    "displayName": "PHP - Namespace Resolver",
     "description": "Import and expand php namespaces",
     "version": "2.1.4",
     "publisher": "natereprogle",
