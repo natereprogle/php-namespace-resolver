@@ -1,0 +1,232 @@
+{
+    "name": "php-namespace-resolver",
+    "displayName": "PHP Namespace Resolver",
+    "description": "Import and expand php namespaces",
+    "version": "2.1.4",
+    "publisher": "natereprogle",
+    "license": "MIT",
+    "engines": {
+        "vscode": "^1.125.0"
+    },
+    "categories": [
+        "Programming Languages",
+        "Formatters",
+        "Linters",
+        "Other"
+    ],
+    "keywords": [
+        "php",
+        "namespace",
+        "class",
+        "import",
+        "expand",
+        "autoload",
+        "psr-4",
+        "php8"
+    ],
+    "galleryBanner": {
+        "color": "#282c34",
+        "theme": "dark"
+    },
+    "activationEvents": [
+        "onLanguage:php"
+    ],
+    "main": "./out/extension.js",
+    "icon": "images/icon.png",
+    "scripts": {
+        "vscode:prepublish": "npm run compile",
+        "compile": "tsc -p ./",
+        "watch": "tsc -watch -p ./",
+        "lint": "eslint src/",
+        "test": "npm run test:unit && npm run test:integration",
+        "test:unit": "npx mocha out/test/*.test.js",
+        "test:integration": "node ./out/test/runTests.js"
+    },
+    "contributes": {
+        "menus": {
+            "editor/context": [
+                {
+                    "when": "resourceLangId == php",
+                    "command": "phpNamespaceResolver.import",
+                    "group": "0_namespace_resolver@1"
+                },
+                {
+                    "when": "resourceLangId == php",
+                    "command": "phpNamespaceResolver.importAll",
+                    "group": "0_namespace_resolver@2"
+                },
+                {
+                    "when": "resourceLangId == php",
+                    "command": "phpNamespaceResolver.expand",
+                    "group": "0_namespace_resolver@3"
+                },
+                {
+                    "when": "resourceLangId == php",
+                    "command": "phpNamespaceResolver.sort",
+                    "group": "0_namespace_resolver@4"
+                },
+                {
+                    "when": "resourceLangId == php",
+                    "command": "phpNamespaceResolver.removeUnused",
+                    "group": "0_namespace_resolver@5"
+                },
+                {
+                    "when": "resourceLangId == php",
+                    "command": "phpNamespaceResolver.generateNamespace",
+                    "group": "0_namespace_resolver@6"
+                }
+            ]
+        },
+        "configuration": {
+            "type": "object",
+            "title": "PHP Namespace Resolver",
+            "properties": {
+                "phpNamespaceResolver.exclude": {
+                    "type": "string",
+                    "default": "**/node_modules/**",
+                    "description": "Exclude glob pattern while finding files"
+                },
+                "phpNamespaceResolver.autoSort": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Automatically sort imports after adding a new one"
+                },
+                "phpNamespaceResolver.sortOnSave": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Automatically sort imports when a file is saved"
+                },
+                "phpNamespaceResolver.sortMode": {
+                    "type": "string",
+                    "enum": [
+                        "natural",
+                        "length",
+                        "alphabetical"
+                    ],
+                    "default": "natural",
+                    "description": "How to sort imports: natural order, line length, or alphabetically"
+                },
+                "phpNamespaceResolver.leadingSeparator": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Prepend a leading backslash when expanding class names"
+                },
+                "phpNamespaceResolver.removeOnSave": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Automatically remove unused imports when a file is saved"
+                },
+                "phpNamespaceResolver.autoImportOnSave": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Automatically import all detected classes when a file is saved"
+                },
+                "phpNamespaceResolver.ignoreList": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "default": [],
+                    "description": "Class names to exclude from all diagnostics (e.g. [\"Yii\"])"
+                },
+                "phpNamespaceResolver.highlightNotImported": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Enable/disable 'Class X is not imported' warnings"
+                },
+                "phpNamespaceResolver.highlightNotUsed": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Enable/disable 'Imported class X is not used' warnings"
+                }
+            }
+        },
+        "commands": [
+            {
+                "title": "Import Class",
+                "command": "phpNamespaceResolver.import",
+                "category": "PHP Namespace Resolver"
+            },
+            {
+                "title": "Import All Classes",
+                "command": "phpNamespaceResolver.importAll",
+                "category": "PHP Namespace Resolver"
+            },
+            {
+                "title": "Expand Class",
+                "command": "phpNamespaceResolver.expand",
+                "category": "PHP Namespace Resolver"
+            },
+            {
+                "title": "Sort Imports",
+                "command": "phpNamespaceResolver.sort",
+                "category": "PHP Namespace Resolver"
+            },
+            {
+                "title": "Generate Namespace",
+                "command": "phpNamespaceResolver.generateNamespace",
+                "category": "PHP Namespace Resolver"
+            },
+            {
+                "title": "Remove Unused Imports",
+                "command": "phpNamespaceResolver.removeUnused",
+                "category": "PHP Namespace Resolver"
+            },
+            {
+                "title": "Rebuild Namespace Index",
+                "command": "phpNamespaceResolver.rebuildIndex",
+                "category": "PHP Namespace Resolver"
+            }
+        ],
+        "keybindings": [
+            {
+                "command": "phpNamespaceResolver.import",
+                "key": "ctrl+alt+i",
+                "when": "editorTextFocus"
+            },
+            {
+                "command": "phpNamespaceResolver.importAll",
+                "key": "ctrl+alt+a",
+                "when": "editorTextFocus"
+            },
+            {
+                "command": "phpNamespaceResolver.expand",
+                "key": "ctrl+alt+e",
+                "when": "editorTextFocus"
+            },
+            {
+                "command": "phpNamespaceResolver.sort",
+                "key": "ctrl+alt+s",
+                "when": "editorTextFocus"
+            },
+            {
+                "command": "phpNamespaceResolver.generateNamespace",
+                "key": "ctrl+alt+g",
+                "when": "editorTextFocus"
+            },
+            {
+                "command": "phpNamespaceResolver.removeUnused",
+                "key": "ctrl+alt+r",
+                "when": "editorTextFocus"
+            }
+        ]
+    },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/natereprogle/php-namespace-resolver"
+    },
+    "bugs": {
+        "url": "https://github.com/natereprogle/php-namespace-resolver/issues"
+    },
+    "devDependencies": {
+        "@types/mocha": "^10.0.0",
+        "@types/node": "26.x",
+        "@types/vscode": "^1.125.0",
+        "@typescript-eslint/eslint-plugin": "^8.67.0",
+        "@typescript-eslint/parser": "^8.67.0",
+        "@vscode/test-electron": "^3.1.0",
+        "eslint": "^10.8.1",
+        "mocha": "^11.8.0",
+        "typescript": "^6.0.3"
+    }
+}
