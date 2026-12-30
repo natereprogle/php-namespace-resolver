@@ -85,7 +85,7 @@ export class NamespaceCache implements vscode.Disposable {
     private async runBuild(): Promise<void> {
         this._indexed = false;
 
-        showStatusMessage('$(sync~spin) PHP Namespace Resolver: Indexing...', 60000);
+        showStatusMessage('$(sync~spin) Usewisely - PHP Imports & Namespaces: Indexing...', 60000);
 
         try {
             const exclude = getConfig('exclude');
@@ -97,7 +97,7 @@ export class NamespaceCache implements vscode.Disposable {
                 await Promise.all(batch.map(uri => this.indexFile(uri)));
             }
         } finally {
-            showStatusMessage('$(check) PHP Namespace Resolver: Indexing complete.', 3000);
+            showStatusMessage('$(check) Usewisely - PHP Imports & Namespaces: Indexing complete.', 3000);
             this._indexed = true;
             this._onDidFinishIndexing.fire();
         }
@@ -133,7 +133,7 @@ export class NamespaceCache implements vscode.Disposable {
     }
 
     private async incrementalUpdate(): Promise<void> {
-        showStatusMessage('$(sync~spin) PHP Namespace Resolver: Updating index...', 60000);
+        showStatusMessage('$(sync~spin) Usewisely - PHP Imports & Namespaces: Updating index...', 60000);
 
         try {
             const exclude = getConfig('exclude');
@@ -185,7 +185,7 @@ export class NamespaceCache implements vscode.Disposable {
                 this._onDidFinishIndexing.fire();
             }
         } finally {
-            showStatusMessage('$(check) PHP Namespace Resolver: Index up to date.', 3000);
+            showStatusMessage('$(check) Usewisely - PHP Imports & Namespaces: Index up to date.', 3000);
         }
     }
 

@@ -1,8 +1,8 @@
 {
-    "name": "php-namespace-resolver-v2",
-    "displayName": "Namespace Resolver for PHP",
-    "description": "Import and expand php namespaces",
-    "version": "2.1.4",
+    "name": "usewisely-php-imports-and-namespaces",
+    "displayName": "Usewisely - PHP Imports & Namespaces",
+    "description": "Import and expand PHP namespaces within your project",
+    "version": "2.2.0",
     "publisher": "natereprogle",
     "license": "MIT",
     "engines": {
@@ -32,7 +32,6 @@
         "onLanguage:php"
     ],
     "main": "./out/extension.js",
-    "icon": "images/icon.png",
     "scripts": {
         "vscode:prepublish": "npm run compile",
         "compile": "tsc -p ./",
@@ -47,56 +46,56 @@
             "editor/context": [
                 {
                     "when": "resourceLangId == php",
-                    "command": "phpNamespaceResolver.import",
+                    "command": "usewiselyPhpImportsAndNamespaces.import",
                     "group": "0_namespace_resolver@1"
                 },
                 {
                     "when": "resourceLangId == php",
-                    "command": "phpNamespaceResolver.importAll",
+                    "command": "usewiselyPhpImportsAndNamespaces.importAll",
                     "group": "0_namespace_resolver@2"
                 },
                 {
                     "when": "resourceLangId == php",
-                    "command": "phpNamespaceResolver.expand",
+                    "command": "usewiselyPhpImportsAndNamespaces.expand",
                     "group": "0_namespace_resolver@3"
                 },
                 {
                     "when": "resourceLangId == php",
-                    "command": "phpNamespaceResolver.sort",
+                    "command": "usewiselyPhpImportsAndNamespaces.sort",
                     "group": "0_namespace_resolver@4"
                 },
                 {
                     "when": "resourceLangId == php",
-                    "command": "phpNamespaceResolver.removeUnused",
+                    "command": "usewiselyPhpImportsAndNamespaces.removeUnused",
                     "group": "0_namespace_resolver@5"
                 },
                 {
                     "when": "resourceLangId == php",
-                    "command": "phpNamespaceResolver.generateNamespace",
+                    "command": "usewiselyPhpImportsAndNamespaces.generateNamespace",
                     "group": "0_namespace_resolver@6"
                 }
             ]
         },
         "configuration": {
             "type": "object",
-            "title": "PHP Namespace Resolver",
+            "title": "Usewisely - PHP Imports & Namespaces",
             "properties": {
-                "phpNamespaceResolver.exclude": {
+                "usewiselyPhpImportsAndNamespaces.exclude": {
                     "type": "string",
                     "default": "**/node_modules/**",
                     "description": "Exclude glob pattern while finding files"
                 },
-                "phpNamespaceResolver.autoSort": {
+                "usewiselyPhpImportsAndNamespaces.autoSort": {
                     "type": "boolean",
                     "default": true,
                     "description": "Automatically sort imports after adding a new one"
                 },
-                "phpNamespaceResolver.sortOnSave": {
+                "usewiselyPhpImportsAndNamespaces.sortOnSave": {
                     "type": "boolean",
                     "default": false,
                     "description": "Automatically sort imports when a file is saved"
                 },
-                "phpNamespaceResolver.sortMode": {
+                "usewiselyPhpImportsAndNamespaces.sortMode": {
                     "type": "string",
                     "enum": [
                         "natural",
@@ -106,22 +105,22 @@
                     "default": "natural",
                     "description": "How to sort imports: natural order, line length, or alphabetically"
                 },
-                "phpNamespaceResolver.leadingSeparator": {
+                "usewiselyPhpImportsAndNamespaces.leadingSeparator": {
                     "type": "boolean",
                     "default": true,
                     "description": "Prepend a leading backslash when expanding class names"
                 },
-                "phpNamespaceResolver.removeOnSave": {
+                "usewiselyPhpImportsAndNamespaces.removeOnSave": {
                     "type": "boolean",
                     "default": false,
                     "description": "Automatically remove unused imports when a file is saved"
                 },
-                "phpNamespaceResolver.autoImportOnSave": {
+                "usewiselyPhpImportsAndNamespaces.autoImportOnSave": {
                     "type": "boolean",
                     "default": false,
                     "description": "Automatically import detected classes when a file is saved. Classes with more than one candidate are skipped"
                 },
-                "phpNamespaceResolver.ignoreList": {
+                "usewiselyPhpImportsAndNamespaces.ignoreList": {
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -129,12 +128,12 @@
                     "default": [],
                     "description": "Class names to exclude from all diagnostics (e.g. [\"Yii\"])"
                 },
-                "phpNamespaceResolver.highlightNotImported": {
+                "usewiselyPhpImportsAndNamespaces.highlightNotImported": {
                     "type": "boolean",
                     "default": true,
                     "description": "Enable/disable 'Class X is not imported' warnings"
                 },
-                "phpNamespaceResolver.highlightNotUsed": {
+                "usewiselyPhpImportsAndNamespaces.highlightNotUsed": {
                     "type": "boolean",
                     "default": true,
                     "description": "Enable/disable 'Imported class X is not used' warnings"
@@ -144,68 +143,68 @@
         "commands": [
             {
                 "title": "Import Class",
-                "command": "phpNamespaceResolver.import",
-                "category": "PHP Namespace Resolver"
+                "command": "usewiselyPhpImportsAndNamespaces.import",
+                "category": "Usewisely - PHP Imports & Namespaces"
             },
             {
                 "title": "Import All Classes",
-                "command": "phpNamespaceResolver.importAll",
-                "category": "PHP Namespace Resolver"
+                "command": "usewiselyPhpImportsAndNamespaces.importAll",
+                "category": "Usewisely - PHP Imports & Namespaces"
             },
             {
                 "title": "Expand Class",
-                "command": "phpNamespaceResolver.expand",
-                "category": "PHP Namespace Resolver"
+                "command": "usewiselyPhpImportsAndNamespaces.expand",
+                "category": "Usewisely - PHP Imports & Namespaces"
             },
             {
                 "title": "Sort Imports",
-                "command": "phpNamespaceResolver.sort",
-                "category": "PHP Namespace Resolver"
+                "command": "usewiselyPhpImportsAndNamespaces.sort",
+                "category": "Usewisely - PHP Imports & Namespaces"
             },
             {
                 "title": "Generate Namespace",
-                "command": "phpNamespaceResolver.generateNamespace",
-                "category": "PHP Namespace Resolver"
+                "command": "usewiselyPhpImportsAndNamespaces.generateNamespace",
+                "category": "Usewisely - PHP Imports & Namespaces"
             },
             {
                 "title": "Remove Unused Imports",
-                "command": "phpNamespaceResolver.removeUnused",
-                "category": "PHP Namespace Resolver"
+                "command": "usewiselyPhpImportsAndNamespaces.removeUnused",
+                "category": "Usewisely - PHP Imports & Namespaces"
             },
             {
                 "title": "Rebuild Namespace Index",
-                "command": "phpNamespaceResolver.rebuildIndex",
-                "category": "PHP Namespace Resolver"
+                "command": "usewiselyPhpImportsAndNamespaces.rebuildIndex",
+                "category": "Usewisely - PHP Imports & Namespaces"
             }
         ],
         "keybindings": [
             {
-                "command": "phpNamespaceResolver.import",
+                "command": "usewiselyPhpImportsAndNamespaces.import",
                 "key": "ctrl+alt+i",
                 "when": "editorTextFocus && editorLangId == php"
             },
             {
-                "command": "phpNamespaceResolver.importAll",
+                "command": "usewiselyPhpImportsAndNamespaces.importAll",
                 "key": "ctrl+alt+a",
                 "when": "editorTextFocus && editorLangId == php"
             },
             {
-                "command": "phpNamespaceResolver.expand",
+                "command": "usewiselyPhpImportsAndNamespaces.expand",
                 "key": "ctrl+alt+e",
                 "when": "editorTextFocus && editorLangId == php"
             },
             {
-                "command": "phpNamespaceResolver.sort",
+                "command": "usewiselyPhpImportsAndNamespaces.sort",
                 "key": "ctrl+alt+s",
                 "when": "editorTextFocus && editorLangId == php"
             },
             {
-                "command": "phpNamespaceResolver.generateNamespace",
+                "command": "usewiselyPhpImportsAndNamespaces.generateNamespace",
                 "key": "ctrl+alt+g",
                 "when": "editorTextFocus && editorLangId == php"
             },
             {
-                "command": "phpNamespaceResolver.removeUnused",
+                "command": "usewiselyPhpImportsAndNamespaces.removeUnused",
                 "key": "ctrl+alt+r",
                 "when": "editorTextFocus && editorLangId == php"
             }

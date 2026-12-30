@@ -15,7 +15,7 @@ export class PhpCodeActionProvider implements vscode.CodeActionProvider {
         const actions: vscode.CodeAction[] = [];
 
         for (const diagnostic of context.diagnostics) {
-            if (diagnostic.source !== 'PHP Namespace Resolver') {
+            if (diagnostic.source !== 'Usewisely - PHP Imports & Namespaces') {
                 continue;
             }
 
@@ -46,7 +46,7 @@ export class PhpCodeActionProvider implements vscode.CodeActionProvider {
             vscode.CodeActionKind.QuickFix
         );
         importAction.command = {
-            command: 'phpNamespaceResolver.import',
+            command: 'usewiselyPhpImportsAndNamespaces.import',
             title: 'Import Class',
             arguments: [target],
         };
@@ -59,7 +59,7 @@ export class PhpCodeActionProvider implements vscode.CodeActionProvider {
             vscode.CodeActionKind.QuickFix
         );
         expandAction.command = {
-            command: 'phpNamespaceResolver.expand',
+            command: 'usewiselyPhpImportsAndNamespaces.expand',
             title: 'Expand Class',
             arguments: [target],
         };
@@ -77,7 +77,7 @@ export class PhpCodeActionProvider implements vscode.CodeActionProvider {
             vscode.CodeActionKind.QuickFix
         );
         removeOneAction.command = {
-            command: 'phpNamespaceResolver.removeUnused',
+            command: 'usewiselyPhpImportsAndNamespaces.removeUnused',
             title: 'Remove Unused Import',
             arguments: [target],
         };

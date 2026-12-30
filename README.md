@@ -1,14 +1,6 @@
-<p align="center">
-  <img src="images/banner.png" alt="PHP Namespace Resolver" />
-</p>
+# Usewisely - PHP Imports & Namespaces
 
-# PHP Namespace Resolver
-
-Based on [PHP Namespace Resolver](https://github.com/MehediDracula/PHP-Namespace-Resolver) by MehediDracula. The original has a few bugs (namely, issues with global namespaces) that have not been resolved since version 2.0, and the project has not seen any commits or updates in 6 months.
-
-[![Version](https://vsmarketplacebadges.dev/version/natereprogle.php-namespace-resolver.svg)](https://marketplace.visualstudio.com/items?itemName=natereprogle.php-namespace-resolver)
-[![Installs](https://vsmarketplacebadges.dev/installs-short/natereprogle.php-namespace-resolver.svg)](https://marketplace.visualstudio.com/items?itemName=natereprogle.php-namespace-resolver)
-[![Rating](https://vsmarketplacebadges.dev/rating-short/natereprogle.php-namespace-resolver.svg)](https://marketplace.visualstudio.com/items?itemName=natereprogle.php-namespace-resolver)
+Based on [PHP Namespace Resolver](https://github.com/MehediDracula/PHP-Namespace-Resolver) by MehediDracula. The original has a few bugs (namely, issues with global namespaces) that have not been resolved since version 2.0, and the project has not seen any updates in a while.
 
 Import, expand, sort, and manage PHP namespaces with full PHP 8+ support. Detects unimported and unused classes, offers quick fixes, and keeps your imports clean.
 
@@ -52,13 +44,13 @@ Search these commands by the title on command palette.
 
 | Command | Title |
 |---------|-------|
-| `phpNamespaceResolver.import` | Import Class |
-| `phpNamespaceResolver.importAll` | Import All Classes |
-| `phpNamespaceResolver.expand` | Expand Class |
-| `phpNamespaceResolver.sort` | Sort Imports |
-| `phpNamespaceResolver.removeUnused` | Remove Unused Imports |
-| `phpNamespaceResolver.generateNamespace` | Generate Namespace |
-| `phpNamespaceResolver.rebuildIndex` | Rebuild Namespace Index |
+| `usewiselyPhpImportsAndNamespaces.import` | Import Class |
+| `usewiselyPhpImportsAndNamespaces.importAll` | Import All Classes |
+| `usewiselyPhpImportsAndNamespaces.expand` | Expand Class |
+| `usewiselyPhpImportsAndNamespaces.sort` | Sort Imports |
+| `usewiselyPhpImportsAndNamespaces.removeUnused` | Remove Unused Imports |
+| `usewiselyPhpImportsAndNamespaces.generateNamespace` | Generate Namespace |
+| `usewiselyPhpImportsAndNamespaces.rebuildIndex` | Rebuild Namespace Index |
 
 ## Keybindings
 
@@ -79,16 +71,16 @@ You can override these defaults in your VS Code settings.
 
 ```jsonc
 {
-    "phpNamespaceResolver.exclude": "**/node_modules/**",  // Glob pattern to exclude when searching files
-    "phpNamespaceResolver.autoSort": true,                 // Auto sort after importing a class
-    "phpNamespaceResolver.sortOnSave": false,              // Sort imports when a file is saved
-    "phpNamespaceResolver.sortMode": "natural",            // Sort mode: "natural", "length", or "alphabetical"
-    "phpNamespaceResolver.leadingSeparator": true,         // Prepend leading backslash when expanding
-    "phpNamespaceResolver.removeOnSave": false,            // Remove unused imports on save
-    "phpNamespaceResolver.autoImportOnSave": false,        // Auto import classes with a single match on save
-    "phpNamespaceResolver.ignoreList": [],                 // Class names to exclude from diagnostics (e.g. ["Yii"])
-    "phpNamespaceResolver.highlightNotImported": true,     // Show warnings for unimported classes
-    "phpNamespaceResolver.highlightNotUsed": true          // Show hints for unused imports
+    "usewiselyPhpImportsAndNamespaces.exclude": "**/node_modules/**",  // Glob pattern to exclude when searching files
+    "usewiselyPhpImportsAndNamespaces.autoSort": true,                 // Auto sort after importing a class
+    "usewiselyPhpImportsAndNamespaces.sortOnSave": false,              // Sort imports when a file is saved
+    "usewiselyPhpImportsAndNamespaces.sortMode": "natural",            // Sort mode: "natural", "length", or "alphabetical"
+    "usewiselyPhpImportsAndNamespaces.leadingSeparator": true,         // Prepend leading backslash when expanding
+    "usewiselyPhpImportsAndNamespaces.removeOnSave": false,            // Remove unused imports on save
+    "usewiselyPhpImportsAndNamespaces.autoImportOnSave": false,        // Auto import classes with a single match on save
+    "usewiselyPhpImportsAndNamespaces.ignoreList": [],                 // Class names to exclude from diagnostics (e.g. ["Yii"])
+    "usewiselyPhpImportsAndNamespaces.highlightNotImported": true,     // Show warnings for unimported classes
+    "usewiselyPhpImportsAndNamespaces.highlightNotUsed": true          // Show hints for unused imports
 }
 ```
 

@@ -29,7 +29,7 @@ suite('Regressions (VS Code Integration)', () => {
     const sortManager = new SortManager(parser);
     const importManager = new ImportManager(parser, editor => sortManager.sortIfNeeded(editor));
     const removeCommand = new RemoveUnusedCommand(detector, parser);
-    const config = () => vscode.workspace.getConfiguration('phpNamespaceResolver');
+    const config = () => vscode.workspace.getConfiguration('usewiselyPhpImportsAndNamespaces');
 
     async function applyEdits(document: vscode.TextDocument, edits: vscode.TextEdit[]): Promise<string> {
         const edit = new vscode.WorkspaceEdit();
@@ -71,7 +71,7 @@ suite('Regressions (VS Code Integration)', () => {
         const { editor, document } = await openEditor('<?php\n\nuse App\\Foo;\nuse App\\Bar;\n');
         editor.selection = new vscode.Selection(0, 0, 0, 0);
         const diagnostic = new vscode.Diagnostic(new vscode.Range(3, 8, 3, 11), 'unused');
-        diagnostic.source = 'PHP Namespace Resolver';
+        diagnostic.source = 'Usewisely - PHP Imports & Namespaces';
         diagnostic.code = DiagnosticCode.ClassNotUsed;
 
         const [action] = new PhpCodeActionProvider().provideCodeActions(document, diagnostic.range, {

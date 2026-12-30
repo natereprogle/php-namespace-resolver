@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { ExtensionConfig } from '../types';
 
-const SECTION = 'phpNamespaceResolver';
+const SECTION = 'usewiselyPhpImportsAndNamespaces';
 
 export function getConfig<K extends keyof ExtensionConfig>(key: K): ExtensionConfig[K] {
     return vscode.workspace.getConfiguration(SECTION).get<ExtensionConfig[K]>(

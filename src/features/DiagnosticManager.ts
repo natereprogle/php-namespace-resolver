@@ -7,7 +7,7 @@ import { isResolvableWithoutImport } from '../core/NamespaceResolver';
 import { findUnusedImports } from '../core/unusedImports';
 import { getConfig } from '../utils/config';
 
-const DIAGNOSTIC_SOURCE = 'PHP Namespace Resolver';
+const DIAGNOSTIC_SOURCE = 'Usewisely - PHP Imports & Namespaces';
 
 const EDIT_DEBOUNCE_MS = 400;
 
@@ -22,7 +22,7 @@ export class DiagnosticManager implements vscode.Disposable {
         private parser: DeclarationParser,
         private cache: NamespaceCache
     ) {
-        this.collection = vscode.languages.createDiagnosticCollection('phpNamespaceResolver');
+        this.collection = vscode.languages.createDiagnosticCollection('usewiselyPhpImportsAndNamespaces');
 
         this.disposables.push(
             // The index changed, so cached results are stale regardless of document version

@@ -40,7 +40,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const diagnosticManager = new DiagnosticManager(detector, parser, cache);
 
     context.subscriptions.push(
-        vscode.commands.registerCommand('phpNamespaceResolver.import', async (arg?: unknown) => {
+        vscode.commands.registerCommand('usewiselyPhpImportsAndNamespaces.import', async (arg?: unknown) => {
             const target = asCommandTarget(arg);
             const editor = await resolveCommandEditor(target);
             if (!editor) { return; }
@@ -54,11 +54,11 @@ export function activate(context: vscode.ExtensionContext): void {
             }
         }),
 
-        vscode.commands.registerCommand('phpNamespaceResolver.importAll', () => {
+        vscode.commands.registerCommand('usewiselyPhpImportsAndNamespaces.importAll', () => {
             return importCommand.importAll();
         }),
 
-        vscode.commands.registerCommand('phpNamespaceResolver.expand', async (arg?: unknown) => {
+        vscode.commands.registerCommand('usewiselyPhpImportsAndNamespaces.expand', async (arg?: unknown) => {
             const target = asCommandTarget(arg);
             const editor = await resolveCommandEditor(target);
             if (!editor) { return; }
@@ -72,23 +72,23 @@ export function activate(context: vscode.ExtensionContext): void {
             }
         }),
 
-        vscode.commands.registerCommand('phpNamespaceResolver.sort', () => {
+        vscode.commands.registerCommand('usewiselyPhpImportsAndNamespaces.sort', () => {
             return sortCommand.execute();
         }),
 
-        vscode.commands.registerCommand('phpNamespaceResolver.generateNamespace', () => {
+        vscode.commands.registerCommand('usewiselyPhpImportsAndNamespaces.generateNamespace', () => {
             return generateNsCommand.execute();
         }),
 
-        vscode.commands.registerCommand('phpNamespaceResolver.removeUnused', async (arg?: unknown) => {
+        vscode.commands.registerCommand('usewiselyPhpImportsAndNamespaces.removeUnused', async (arg?: unknown) => {
             const target = asCommandTarget(arg);
             await resolveCommandEditor(target);
             return removeUnusedCommand.execute(target);
         }),
 
-        vscode.commands.registerCommand('phpNamespaceResolver.rebuildIndex', async () => {
+        vscode.commands.registerCommand('usewiselyPhpImportsAndNamespaces.rebuildIndex', async () => {
             await cache.rebuild();
-            showStatusMessage('$(check) PHP Namespace Resolver: Index rebuilt.');
+            showStatusMessage('$(check) Usewisely - PHP Imports & Namespaces: Index rebuilt.');
         }),
     );
 
@@ -110,9 +110,9 @@ export function activate(context: vscode.ExtensionContext): void {
 
     context.subscriptions.push(
         vscode.workspace.onDidChangeConfiguration(event => {
-            if (event.affectsConfiguration('phpNamespaceResolver.exclude')) {
+            if (event.affectsConfiguration('usewiselyPhpImportsAndNamespaces.exclude')) {
                 void cache.rebuild();
-            } else if (event.affectsConfiguration('phpNamespaceResolver')) {
+            } else if (event.affectsConfiguration('usewiselyPhpImportsAndNamespaces')) {
                 diagnosticManager.refreshVisible(true);
             }
         })
