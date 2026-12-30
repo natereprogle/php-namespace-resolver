@@ -186,15 +186,15 @@ describe('resolveNamespace', () => {
         assert.strictEqual(result, 'Legacy');
     });
 
-    it('should handle autoload-dev overriding autoload for same namespace', () => {
+    it('should combine autoload and autoload-dev paths for the same namespace', () => {
         const autoload = parseAutoload({
             autoload: { 'psr-4': { 'App\\': 'src/' } },
             'autoload-dev': { 'psr-4': { 'App\\': 'app/' } }
         });
-        // autoload-dev should override autoload due to spread order
+        // Composer merges both sections rather than letting autoload-dev win
         const appMapping = autoload.psr4.find(m => m.namespace === 'App');
         assert.ok(appMapping);
-        assert.deepStrictEqual(appMapping!.paths, ['app']);
+        assert.deepStrictEqual(appMapping!.paths, ['src', 'app']);
     });
 
     it('should handle path that already has trailing slash in input', () => {

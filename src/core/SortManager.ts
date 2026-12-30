@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
-import { UseStatement, SortMode } from '../types';
+import { ImportKind, UseStatement, SortMode } from '../types';
 import { DeclarationParser } from './DeclarationParser';
 import { getConfig } from '../utils/config';
+import { groupByStatement, renderUseStatement } from './useStatements';
 
 export class SortManager {
     constructor(private parser: DeclarationParser) {}
@@ -20,49 +21,100 @@ export class SortManager {
         });
     }
 
+    /** Sort when there is something to sort; unlike `sort`, a single import is not an error. */
+    async sortIfNeeded(editor: vscode.TextEditor): Promise<boolean> {
+        return this.computeSortEdits(editor.document).length > 0 && await this.sort(editor);
+    }
+
     /**
      * Compute sort edits as TextEdit[] without applying them.
      * Returns empty array if nothing to sort.
-     * Accepts optional pre-filtered statements (e.g. after removing unused).
+     *
+     * `kept` limits the result to those statements (e.g. after removing unused ones) and
+     * `added` lists class names to import as part of the same edit.
+     *
+     * Code or comments between imports split them into sections that are sorted
+     * separately, so that nothing but imports and blank lines is ever replaced.
      */
-    computeSortEdits(document: vscode.TextDocument, stmts?: UseStatement[]): vscode.TextEdit[] {
-        const { useStatements, declarationLines } = this.parser.parse(document);
-        const target = stmts ?? useStatements;
+    computeSortEdits(document: vscode.TextDocument, kept?: UseStatement[], added: string[] = []): vscode.TextEdit[] {
+        const { useStatements } = this.parser.parse(document);
+        // Match by position, as `kept` may come from an earlier parse of the same document
+        const id = (s: UseStatement) => `${s.line}:${s.kind}:${s.className}`;
+        const keptIds = kept && new Set(kept.map(id));
 
-        if (target.length <= 1) { return []; }
+        if ((kept ?? useStatements).length + added.length <= 1) { return []; }
 
+        const lines = document.getText().split(/\r?\n/);
+        const sections = this.splitSections(groupByStatement(useStatements), lines);
         const mode = getConfig('sortMode');
 
-        const classStmts = this.sortStatements(target.filter(s => s.kind === 'class'), mode);
-        const funcStmts = this.sortStatements(target.filter(s => s.kind === 'function'), mode);
-        const constStmts = this.sortStatements(target.filter(s => s.kind === 'const'), mode);
+        return sections.map((section, index) => {
+            const items: SortItem[] = [];
+            for (const entries of section) {
+                const text = renderUseStatement(lines, entries, entries.filter(e => !keptIds || keptIds.has(id(e))));
+                if (text !== null) { items.push({ text: text.trimStart(), kind: entries[0].kind }); }
+            }
+            if (index === sections.length - 1) {
+                items.push(...added.map(fqcn => ({ text: `use ${fqcn};`, kind: 'class' as const })));
+            }
 
-        const groups = [classStmts, funcStmts, constStmts].filter(g => g.length > 0);
-        // Deduplicate grouped imports (e.g. use App\{Foo, Bar}; produces multiple statements with the same line)
-        const dedupe = (stmts: UseStatement[]) => {
-            const seen = new Set<number>();
-            return stmts.filter(s => {
-                if (seen.has(s.line)) { return false; }
-                seen.add(s.line);
-                return true;
-            });
-        };
-        const sortedLines = groups.map(g => dedupe(g).map(s => s.text).join('\n')).join('\n\n');
+            const sorted = (['class', 'function', 'const'] as const)
+                .map(kind => this.sortStatements(items.filter(item => item.kind === kind), mode))
+                .filter(group => group.length > 0)
+                .map(group => group.map(item => item.text).join('\n'))
+                .join('\n\n');
 
-        // Replace the entire use block range (eliminates blank line gaps)
-        const firstLine = declarationLines.firstUseStatement! - 1;
-        const lastLine = declarationLines.lastUseStatement! - 1;
-        const lastLineText = document.lineAt(lastLine).text;
-
-        return [
-            vscode.TextEdit.replace(
-                new vscode.Range(firstLine, 0, lastLine, lastLineText.length),
-                sortedLines
-            )
-        ];
+            // Replace the entire section (eliminates blank line gaps)
+            const firstLine = section[0][0].line;
+            const lastLine = endLineOf(section[section.length - 1]);
+            return sorted
+                ? vscode.TextEdit.replace(new vscode.Range(firstLine, 0, lastLine, lines[lastLine].length), sorted)
+                : vscode.TextEdit.delete(wholeLines(document, firstLine, lastLine));
+        });
     }
 
-    private sortStatements(statements: UseStatement[], mode: SortMode): UseStatement[] {
+    /** Edits deleting `removed`, keeping the other names of any grouped import they belong to. */
+    computeRemovalEdits(
+        document: vscode.TextDocument,
+        useStatements: UseStatement[],
+        removed: UseStatement[]
+    ): vscode.TextEdit[] {
+        const lines = document.getText().split(/\r?\n/);
+        const edits: vscode.TextEdit[] = [];
+
+        for (const entries of groupByStatement(useStatements)) {
+            const kept = entries.filter(entry => !removed.includes(entry));
+            if (kept.length === entries.length) { continue; }
+
+            const { line } = entries[0];
+            const endLine = endLineOf(entries);
+            const text = renderUseStatement(lines, entries, kept);
+            edits.push(text === null
+                ? vscode.TextEdit.delete(wholeLines(document, line, endLine))
+                : vscode.TextEdit.replace(new vscode.Range(line, 0, endLine, lines[endLine].length), text));
+        }
+        return edits;
+    }
+
+    private splitSections(statements: UseStatement[][], lines: string[]): UseStatement[][][] {
+        const sections: UseStatement[][][] = [];
+        let previousEnd = -1;
+
+        for (const entries of statements) {
+            const { line } = entries[0];
+            const isAdjacent = sections.length > 0
+                && lines.slice(previousEnd + 1, line).every(text => text.trim() === '');
+            if (isAdjacent) {
+                sections[sections.length - 1].push(entries);
+            } else {
+                sections.push([entries]);
+            }
+            previousEnd = endLineOf(entries);
+        }
+        return sections;
+    }
+
+    private sortStatements(statements: SortItem[], mode: SortMode): SortItem[] {
         const sorted = [...statements];
 
         switch (mode) {
@@ -91,6 +143,19 @@ export class SortManager {
 
         return sorted;
     }
+}
+
+interface SortItem {
+    text: string;
+    kind: ImportKind;
+}
+
+function endLineOf(entries: UseStatement[]): number {
+    return entries[0].endLine ?? entries[0].line;
+}
+
+function wholeLines(document: vscode.TextDocument, first: number, last: number): vscode.Range {
+    return new vscode.Range(new vscode.Position(first, 0), document.lineAt(last).rangeIncludingLineBreak.end);
 }
 
 function naturalCompare(a: string, b: string): number {

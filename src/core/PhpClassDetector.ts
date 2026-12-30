@@ -1,10 +1,11 @@
 import { DetectedClass } from '../types';
+import { CLASS_DECLARATION, findClosing, splitTopLevel } from './phpSyntax';
 
 // Pre-compiled regex patterns — compiled once at module load to avoid re-creating complex patterns on every keystroke
 const STRINGS_HEREDOC_COMMENTS =
     `'(?:[^'\\\\]|\\\\.)*'` +          // Single-quoted strings
     `|"(?:[^"\\\\]|\\\\.)*"` +         // Double-quoted strings
-    `|<<<[ \\t]*'?(\\w+)'?\\r?\\n[\\s\\S]*?\\r?\\n[ \\t]*\\1;?` + // Heredoc/Nowdoc
+    `|<<<[ \\t]*['"]?(\\w+)['"]?\\r?\\n[\\s\\S]*?\\r?\\n[ \\t]*\\1\\b;?` + // Heredoc/Nowdoc
     `|//[^\\n]*` +                      // // comments
     `|#(?!\\[)[^\\n]*`;                 // # comments (not #[ attributes)
 
@@ -12,7 +13,9 @@ const SANITIZE_ALL_RE = new RegExp(
     STRINGS_HEREDOC_COMMENTS + `|/\\*[\\s\\S]*?\\*/`, 'g'       // All block comments
 );
 const SANITIZE_DIAG_RE = new RegExp(
-    STRINGS_HEREDOC_COMMENTS + `|/\\*(?!\\*)[\\s\\S]*?\\*/`, 'g' // Non-PHPDoc only
+    // PHPDoc blocks are matched too (and then kept as-is) so that an apostrophe or
+    // `//` inside one is never mistaken for the start of a string or comment
+    STRINGS_HEREDOC_COMMENTS + `|/\\*[\\s\\S]*?\\*/`, 'g'
 );
 const BLANK_NON_NEWLINE = /[^\r\n]/g;
 
@@ -31,12 +34,12 @@ export function sanitizePhpCode(text: string): string {
 
 /**
  * Like sanitizePhpCode but preserves PHPDoc block content, only blanking
- * strings, non-PHPDoc comments, and PHPDoc free-text description lines.
+ * strings and non-PHPDoc comments.
  * Used by DiagnosticManager for position scanning where PHPDoc @tag types
  * still need to be matched.
  */
 export function sanitizeForDiagnostics(text: string): string {
-    return text.replace(SANITIZE_DIAG_RE, blankMatch);
+    return text.replace(SANITIZE_DIAG_RE, match => /^\/\*\*\s/.test(match) ? match : blankMatch(match));
 }
 
 export class PhpClassDetector {
@@ -116,33 +119,21 @@ export class PhpClassDetector {
     }
 
     getExtended(text: string): string[] {
-        const regex = /extends\s+([A-Z][A-Za-z0-9_,\s\\]+?)(?:\s*\{|\s*implements\s|\s*$)/gm;
-        const results: string[] = [];
-        let match: RegExpExecArray | null;
-
-        while ((match = regex.exec(text)) !== null) {
-            const parents = match[1].split(',');
-            for (const parent of parents) {
-                const trimmed = parent.trim().split('\\').pop();
-                if (trimmed && /^[A-Z]/.test(trimmed)) {
-                    results.push(trimmed);
-                }
-            }
-        }
-        return results;
+        return this.getInheritedNames(text, 'extends');
     }
 
     getImplemented(text: string): string[] {
-        const regex = /implements\s+([A-Z][A-Za-z0-9_,\s\\]+?)(?:\s*\{|\s*$)/gm;
-        const results: string[] = [];
-        let match: RegExpExecArray | null;
+        return this.getInheritedNames(text, 'implements');
+    }
 
-        while ((match = regex.exec(text)) !== null) {
-            const interfaces = match[1].split(',');
-            for (const iface of interfaces) {
-                const trimmed = iface.trim().split('\\').pop();
-                if (trimmed && /^[A-Z]/.test(trimmed)) {
-                    results.push(trimmed);
+    /** Names listed after `extends` / `implements`, which may span several lines. */
+    private getInheritedNames(text: string, keyword: 'extends' | 'implements'): string[] {
+        const results: string[] = [];
+        for (const list of matchAll(text, new RegExp(`\\b${keyword}\\s+([A-Za-z0-9_,\\s\\\\]+)`, 'g'))) {
+            for (const entry of list.split(/\bimplements\b/)[0].split(',')) {
+                const name = entry.trim().match(/^[\w\\]+/)?.[0].split('\\').pop();
+                if (name && /^[A-Z]/.test(name)) {
+                    results.push(name);
                 }
             }
         }
@@ -150,37 +141,45 @@ export class PhpClassDetector {
     }
 
     getFromFunctionParameters(text: string): string[] {
-        const regex = /(?:function\s+\w+|function|fn|set)\s*\(((?:[^()]*|\([^()]*\))*)\)/gm;
-        const results: string[] = [];
-        let match: RegExpExecArray | null;
+        return this.getSignatures(text).flatMap(s => this.extractTypesFromParameterList(s.params));
+    }
 
-        while ((match = regex.exec(text)) !== null) {
-            const params = match[1];
-            results.push(...this.extractTypesFromParameterList(params));
+    /**
+     * Locate function, closure, arrow function and `set` hook signatures. Parentheses are
+     * balanced by scanning: a regex for this backtracks exponentially on the unclosed
+     * `function foo(` that exists on every keystroke while a signature is being typed.
+     */
+    private getSignatures(text: string): { params: string; end: number }[] {
+        const regex = /\b(?:function|fn|set)\b\s*&?\s*(?:\w+\s*)?\(/g;
+        const results: { params: string; end: number }[] = [];
+
+        while (regex.test(text)) {
+            const open = regex.lastIndex - 1;
+            const close = findClosing(text, open);
+            if (close === -1) { continue; }
+            results.push({ params: text.substring(open + 1, close), end: close + 1 });
         }
         return results;
     }
 
     getReturnTypes(text: string): string[] {
-        const regex = /\)\s*:\s*([\w\s|&?\\()]+?)(?:\s*\{|\s*;|\s*=>|\s*$)/gm;
+        // Anchored to a signature, otherwise `$a ? foo($a) : MY_CONST;` looks like a return type
+        const regex = /\s*(?:use\s*\([^()]*\)\s*)?:\s*([\w\s|&?\\()]+?)\s*(?=[{;,)\]]|=>|$)/y;
         const results: string[] = [];
-        let match: RegExpExecArray | null;
 
-        while ((match = regex.exec(text)) !== null) {
-            results.push(...this.extractTypeNames(match[1]));
+        for (const { end } of this.getSignatures(text)) {
+            regex.lastIndex = end;
+            const match = regex.exec(text);
+            if (match) {
+                results.push(...this.extractTypeNames(match[1]));
+            }
         }
         return results;
     }
 
     getPropertyTypes(text: string): string[] {
-        const regex = /(?:public|protected|private)\s+(?:(?:public|protected|private)\(set\)\s+)?(?:readonly\s+|static\s+)?(?:readonly\s+)?([\w|&?\\()]+)\s+\$/gm;
-        const results: string[] = [];
-        let match: RegExpExecArray | null;
-
-        while ((match = regex.exec(text)) !== null) {
-            results.push(...this.extractTypeNames(match[1]));
-        }
-        return results;
+        const regex = /(?<![\w$])(?:(?:(?:public|protected|private)(?:\(set\))?|static|readonly|final|abstract|var)\s+)+([\w|&?\\()][\w\s|&?\\()]*?)\s*\$/g;
+        return matchAll(text, regex).flatMap(type => this.extractTypeNames(type));
     }
 
     getInitializedWithNew(text: string): string[] {
@@ -188,7 +187,7 @@ export class PhpClassDetector {
     }
 
     getFromStaticCalls(text: string): string[] {
-        return matchAll(text, new RegExp(`(${PhpClassDetector.CLASS_NAME})::`, 'gm'));
+        return matchAll(text, new RegExp(`(?<![\\w$])(${PhpClassDetector.CLASS_NAME})::`, 'gm'));
     }
 
     getFromInstanceof(text: string): string[] {
@@ -213,17 +212,16 @@ export class PhpClassDetector {
     }
 
     getFromAttributes(text: string): string[] {
-        const blockRegex = /#\[([^\]]+)\]/gm;
         const results: string[] = [];
-        let blockMatch: RegExpExecArray | null;
+        const regex = /#\[/g;
 
-        while ((blockMatch = blockRegex.exec(text)) !== null) {
-            const content = blockMatch[1];
-            // Match each attribute name (handling nested parens for args)
-            const attrRegex = /(?:^|,)\s*([\w\\]+)/g;
-            let match: RegExpExecArray | null;
-            while ((match = attrRegex.exec(content)) !== null) {
-                const name = match[1].split('\\').pop();
+        while (regex.test(text)) {
+            const open = regex.lastIndex - 1;
+            const close = findClosing(text, open);
+            if (close === -1) { continue; }
+
+            for (const attribute of splitTopLevel(text.substring(open + 1, close))) {
+                const name = attribute.match(/^\s*([\w\\]+)/)?.[1].split('\\').pop();
                 if (name && /^[A-Z]/.test(name)) {
                     results.push(name);
                 }
@@ -251,70 +249,72 @@ export class PhpClassDetector {
 
     getFromPhpDoc(text: string): string[] {
         const results: string[] = [];
-        const templateParams = new Set<string>();
-        const docBlockRegex = /\/\*\*[\s\S]*?\*\//g;
-        let blockMatch: RegExpExecArray | null;
+        // Names that only exist inside PHPDoc: @template parameters and type aliases
+        const localNames = new Set<string>();
 
-        while ((blockMatch = docBlockRegex.exec(text)) !== null) {
-            const block = blockMatch[0];
-
-            // Collect @template parameter names to exclude from results
-            const templateDeclRegex = /@template\s+(\w+)/gm;
-            let templateMatch: RegExpExecArray | null;
-            while ((templateMatch = templateDeclRegex.exec(block)) !== null) {
-                templateParams.add(templateMatch[1]);
-            }
-
-            // @param Type $var, @var Type [$var], @property[-read|-write] Type $name
-            const paramRegex = /@(?:param|var|property(?:-read|-write)?)\s+(.+?)\s+\$/gm;
+        for (const [rawBlock] of text.matchAll(/\/\*\*[\s\S]*?\*\//g)) {
+            // Drop the comment frame so types spanning several lines read as one
+            const block = rawBlock.slice(3, -2).replace(/^[ \t]*\*/gm, ' ');
+            const tagRegex = /@(?:phpstan-|psalm-)?([a-z][a-z-]*)[ \t]+/g;
             let match: RegExpExecArray | null;
-            while ((match = paramRegex.exec(block)) !== null) {
-                results.push(...this.extractClassNamesFromDocType(match[1]));
-            }
 
-            // @return Type, @throws Type, @psalm-return Type, @phpstan-return Type
-            const returnRegex = /@(?:return|throws|psalm-return|phpstan-return|psalm-param|phpstan-param|psalm-var|phpstan-var)\s+(\S+)/gm;
-            while ((match = returnRegex.exec(block)) !== null) {
-                results.push(...this.extractClassNamesFromDocType(match[1]));
-            }
+            while ((match = tagRegex.exec(block)) !== null) {
+                const tag = match[1];
+                const rest = block.substring(tagRegex.lastIndex);
 
-            // @mixin Type, @see Type
-            const simpleRefRegex = /@(?:mixin|see)\s+(\S+)/gm;
-            while ((match = simpleRefRegex.exec(block)) !== null) {
-                results.push(...this.extractClassNamesFromDocType(match[1]));
-            }
-
-            // @extends Type<...>, @implements Type<...>
-            const extendsRegex = /@(?:extends|implements|template-extends|template-implements)\s+(\S+)/gm;
-            while ((match = extendsRegex.exec(block)) !== null) {
-                results.push(...this.extractClassNamesFromDocType(match[1]));
-            }
-
-            // @template T of Type
-            const templateRegex = /@template\s+\w+\s+of\s+(\S+)/gm;
-            while ((match = templateRegex.exec(block)) !== null) {
-                results.push(...this.extractClassNamesFromDocType(match[1]));
-            }
-
-            // @method [static] ReturnType methodName(ParamType $param)
-            const methodRegex = /@method\s+(?:static\s+)?(\S+)\s+\w+\s*\(([^)]*)\)/gm;
-            while ((match = methodRegex.exec(block)) !== null) {
-                results.push(...this.extractClassNamesFromDocType(match[1]));
-                if (match[2]) {
-                    const params = match[2].split(',');
-                    for (const param of params) {
-                        const typeMatch = param.trim().match(/^(\S+)/);
-                        if (typeMatch) {
-                            results.push(...this.extractClassNamesFromDocType(typeMatch[1]));
-                        }
+                if (/^template(?:-covariant|-contravariant)?$/.test(tag)) {
+                    const template = rest.match(/^(\w+)(?:[ \t]+(?:of|as)[ \t]+)?/);
+                    if (!template) { continue; }
+                    localNames.add(template[1]);
+                    if (/\s$/.test(template[0])) {
+                        results.push(...this.extractClassNamesFromDocType(readDocType(rest.substring(template[0].length))));
                     }
+                } else if (tag === 'type') {
+                    const alias = rest.match(/^(\w+)[ \t]*=?[ \t]*/);
+                    if (!alias) { continue; }
+                    localNames.add(alias[1]);
+                    results.push(...this.extractClassNamesFromDocType(readDocType(rest.substring(alias[0].length))));
+                } else if (tag === 'import-type') {
+                    const imported = rest.match(/^(\w+)[ \t]+from[ \t]+([\w\\]+)(?:[ \t]+as[ \t]+(\w+))?/);
+                    if (!imported) { continue; }
+                    localNames.add(imported[3] ?? imported[1]);
+                    results.push(...this.extractClassNamesFromDocType(imported[2]));
+                } else if (tag === 'method') {
+                    results.push(...this.getFromMethodTag(rest));
+                } else if (/^(?:param|param-out|property|property-read|property-write)$/.test(tag)) {
+                    const type = readDocType(rest);
+                    // Without a variable this is prose, not a type
+                    if (/^\s*&?\s*(?:\.{3})?\s*\$/.test(rest.substring(type.length))) {
+                        results.push(...this.extractClassNamesFromDocType(type));
+                    }
+                } else if (TYPE_TAGS.has(tag)) {
+                    results.push(...this.extractClassNamesFromDocType(readDocType(rest)));
                 }
             }
         }
 
-        return templateParams.size > 0
-            ? results.filter(name => !templateParams.has(name))
-            : results;
+        return results.filter(name => !localNames.has(name));
+    }
+
+    /** `@method [static] ReturnType name(ParamType $param)`, given the text after the tag. */
+    private getFromMethodTag(text: string): string[] {
+        const results: string[] = [];
+        let rest = text.replace(/^static[ \t]+(?!\w+\s*\()/, '');
+
+        const returnType = readDocType(rest);
+        rest = rest.substring(returnType.length);
+        const name = rest.match(/^[ \t]+\w+\s*\(/);
+        if (!name) { return results; }
+        results.push(...this.extractClassNamesFromDocType(returnType));
+
+        const open = name[0].length - 1;
+        const close = findClosing(rest, open);
+        if (close !== -1) {
+            for (const param of splitTopLevel(rest.substring(open + 1, close))) {
+                results.push(...this.extractClassNamesFromDocType(readDocType(param.trim())));
+            }
+        }
+        return results;
     }
 
     getFromTypedConstants(text: string): string[] {
@@ -336,7 +336,7 @@ export class PhpClassDetector {
         for (let i = 0; i < lines.length; i++) {
             const line = lines[i];
             if (!pastClassDeclaration) {
-                if (/^\s*(?:abstract\s+|final\s+|readonly\s+)*(?:class|trait|interface|enum)\s+\w+/.test(line)) {
+                if (CLASS_DECLARATION.test(line)) {
                     pastClassDeclaration = true;
                 }
                 continue;
@@ -372,16 +372,13 @@ export class PhpClassDetector {
     }
 
     private extractClassNamesFromDocType(typeExpr: string): string[] {
-        const results: string[] = [];
-        const parts = typeExpr.split(/[|&<>,\[\](){}:?]/);
-        for (const part of parts) {
-            let name = part.trim();
-            name = name.split('\\').pop()?.trim() || '';
-            if (name && /^[A-Z]/.test(name) && !isScalarType(name)) {
-                results.push(name);
-            }
-        }
-        return results;
+        return typeExpr
+            .replace(/'[^']*'|"[^"]*"/g, ' ')     // string literal types
+            .replace(/::[\w*]+/g, ' ')            // constants and members: Foo::BAR_*, Foo::bar()
+            .replace(/[\w-]+\??:(?!:)/g, ' ')     // array shape keys
+            .split(/[|&<>,[\](){}:?=\s]/)
+            .map(part => part.split('\\').pop() ?? '')
+            .filter(name => /^[A-Z]\w*$/.test(name) && !isScalarType(name));
     }
 
     private extractTypeNames(typeExpr: string): string[] {
@@ -402,18 +399,12 @@ export class PhpClassDetector {
 
     private extractTypesFromParameterList(params: string): string[] {
         const results: string[] = [];
-        const parts = params.split(',');
-
-        for (const part of parts) {
-            let trimmed = part.trim();
-            if (!trimmed) { continue; }
-
-            // Strip PHP 8 attributes (e.g. #[CurrentUser], #[MapQueryString(validationGroups: ["strict"])])
-            trimmed = trimmed.replace(/#\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*\]\s*/g, '');
-
+        for (const part of splitTopLevel(stripAttributes(params))) {
             // Strip constructor promotion modifiers
-            trimmed = trimmed.replace(/^(?:public|protected|private)\s+/, '');
-            trimmed = trimmed.replace(/^readonly\s+/, '');
+            const trimmed = part.trim().replace(
+                /^(?:(?:(?:public|protected|private)(?:\(set\))?|readonly|final)\s+)+/, ''
+            );
+            if (!trimmed) { continue; }
 
             const typeMatch = trimmed.match(/^([\w\s|&?\\()]+?)\s*(?:\.{3})?\s*\$/);
             if (typeMatch) {
@@ -422,6 +413,49 @@ export class PhpClassDetector {
         }
         return results;
     }
+}
+
+/** Tags whose value starts with a type; `phpstan-` / `psalm-` prefixes are already removed. */
+const TYPE_TAGS = new Set([
+    'var', 'return', 'throws', 'mixin', 'see', 'uses', 'use', 'extends', 'implements',
+    'template-extends', 'template-implements', 'template-use',
+    'require-extends', 'require-implements', 'self-out', 'this-out',
+]);
+
+/**
+ * Read the type expression at the start of `text`. Whitespace ends it, except inside
+ * brackets (`Collection<int, User>`) or around a union operator (`Foo | Bar`).
+ */
+function readDocType(text: string): string {
+    let depth = 0;
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        if ('<([{'.includes(char)) {
+            depth++;
+        } else if ('>)]}'.includes(char)) {
+            if (depth === 0) { return text.substring(0, i); }
+            depth--;
+        } else if (depth === 0 && /\s/.test(char)) {
+            const isUnion = /[|&]$/.test(text.substring(0, i).trimEnd())
+                || /^[ \t]*[|&][ \t]*[\w\\?(]/.test(text.substring(i));
+            const isCallableReturn = text.substring(0, i).endsWith('):');
+            if (char === '\n' || (!isUnion && !isCallableReturn)) { return text.substring(0, i); }
+        }
+    }
+    // Unbalanced brackets: this is prose or incomplete, so take the first word only
+    return depth === 0 ? text : text.match(/^\S*/)![0];
+}
+
+/** Remove `#[...]` attributes, whose arguments may contain nested brackets and commas. */
+function stripAttributes(text: string): string {
+    let result = text;
+    let open: number;
+    while ((open = result.indexOf('#[')) !== -1) {
+        const close = findClosing(result, open + 1);
+        if (close === -1) { break; }
+        result = result.substring(0, open) + result.substring(close + 1);
+    }
+    return result;
 }
 
 function matchAll(text: string, regex: RegExp): string[] {

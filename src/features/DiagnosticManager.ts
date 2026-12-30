@@ -3,7 +3,8 @@ import { PhpClassDetector, sanitizeForDiagnostics } from '../core/PhpClassDetect
 import { DeclarationParser } from '../core/DeclarationParser';
 import { NamespaceCache } from '../core/NamespaceCache';
 import { DiagnosticCode, UseStatement } from '../types';
-import { builtInClasses } from '../data/builtInClasses';
+import { isResolvableWithoutImport } from '../core/NamespaceResolver';
+import { findUnusedImports } from '../core/unusedImports';
 import { getConfig } from '../utils/config';
 
 const DIAGNOSTIC_SOURCE = 'PHP Namespace Resolver';
@@ -55,6 +56,8 @@ export class DiagnosticManager implements vscode.Disposable {
     }
 
     refreshVisible(force = false): void {
+        // Hidden documents are stale too, and must be re-evaluated once shown
+        if (force) { this.lastVersion.clear(); }
         for (const editor of vscode.window.visibleTextEditors) {
             if (editor.document.languageId === 'php') {
                 this.update(editor.document, force);
@@ -92,8 +95,8 @@ export class DiagnosticManager implements vscode.Disposable {
             diagnostics.push(...this.getNotImportedDiagnostics(document, sanitized, detectedClasses, importedClasses, currentNamespace, declaredClasses));
         }
         if (getConfig('highlightNotUsed')) {
-            const filteredUseStatements = classUseStatements.filter(s => !ignoreList.includes(s.className));
-            diagnostics.push(...this.getNotUsedDiagnostics(document, sanitized, detectedClasses, filteredUseStatements));
+            const unused = findUnusedImports(text, useStatements, this.detector, ignoreList);
+            diagnostics.push(...this.getNotUsedDiagnostics(document, unused));
         }
 
         this.collection.set(document.uri, diagnostics);
@@ -125,44 +128,6 @@ export class DiagnosticManager implements vscode.Disposable {
         this.collection.dispose();
     }
 
-    private isInSameNamespace(className: string, currentNamespace: string | null): boolean {
-        const expectedFqcn = currentNamespace ? `${currentNamespace}\\${className}` : className;
-
-        if (!currentNamespace && builtInClasses.has(className)) {
-            return true;
-        }
-
-        const entries = this.cache.lookup(className);
-        return entries.some(e => e.fqcn === expectedFqcn);
-    }
-
-    /**
-     * True when the class name is used as a namespace prefix, e.g. `use App\Models;`
-     * followed by `Models\User::query()`.
-     *
-     * Import lines are skipped, otherwise an import whose class name repeats one of
-     * its own namespace segments (`use Carbon\Carbon;`) would always count as used.
-     * Occurrences preceded by a backslash are skipped too: in `\App\Models\User` the
-     * prefix is fully qualified and does not rely on the import.
-     */
-    private isUsedAsNamespacePrefix(
-        document: vscode.TextDocument,
-        sanitized: string,
-        className: string
-    ): boolean {
-        const regex = new RegExp(`(?<![a-zA-Z0-9_\\\\])${escapeRegex(className)}\\\\`, 'g');
-        let match: RegExpExecArray | null;
-
-        while ((match = regex.exec(sanitized)) !== null) {
-            const lineText = document.lineAt(document.positionAt(match.index)).text;
-            // Top-level imports only; indented `use SomeTrait;` inside a class body is real usage
-            if (/^(?:namespace|use)\s/.test(lineText)) { continue; }
-            return true;
-        }
-
-        return false;
-    }
-
     private getNotImportedDiagnostics(
         document: vscode.TextDocument,
         sanitized: string,
@@ -174,14 +139,14 @@ export class DiagnosticManager implements vscode.Disposable {
         const notImported = detectedClasses.filter(cls =>
             !importedClasses.includes(cls) &&
             !declaredClasses.includes(cls) &&
-            !this.isInSameNamespace(cls, currentNamespace)
+            !isResolvableWithoutImport(this.cache, cls, currentNamespace)
         );
 
         const diagnostics: vscode.Diagnostic[] = [];
 
         for (const className of notImported) {
             const regex = new RegExp(
-                `(?<![a-zA-Z0-9_\\\\])${escapeRegex(className)}(?![a-zA-Z0-9_\\\\])`,
+                `(?<![a-zA-Z0-9_\\\\$]|->|::)${escapeRegex(className)}(?![a-zA-Z0-9_\\\\])`,
                 'g'
             );
             let match: RegExpExecArray | null;
@@ -210,11 +175,6 @@ export class DiagnosticManager implements vscode.Disposable {
                 if (trimmedLine.startsWith('*') && !/@[a-z]/.test(trimmedLine)) {
                     continue;
                 }
-                const textBeforeMatch = textLine.text.substring(0, startPos.character);
-                if (textBeforeMatch.includes('//')) {
-                    continue;
-                }
-
                 const charBefore = textLine.text.charAt(startPos.character - 1);
                 if (/\w/.test(charBefore)) {
                     continue;
@@ -239,33 +199,29 @@ export class DiagnosticManager implements vscode.Disposable {
 
     private getNotUsedDiagnostics(
         document: vscode.TextDocument,
-        sanitized: string,
-        detectedClasses: string[],
-        useStatements: UseStatement[]
+        unused: UseStatement[]
     ): vscode.Diagnostic[] {
 
         const diagnostics: vscode.Diagnostic[] = [];
 
-        for (const stmt of useStatements) {
-            if (!detectedClasses.includes(stmt.className) &&
-                !this.isUsedAsNamespacePrefix(document, sanitized, stmt.className)) {
-                const lineText = document.lineAt(stmt.line).text;
-                const startChar = lineText.lastIndexOf(stmt.className);
-                const range = new vscode.Range(
-                    stmt.line, Math.max(0, startChar),
-                    stmt.line, Math.max(0, startChar) + stmt.className.length
-                );
+        for (const stmt of unused) {
+            const line = stmt.nameLine ?? stmt.line;
+            // The last match, as the name may repeat a namespace segment (`Carbon\Carbon`)
+            const matches = [...document.lineAt(line).text.matchAll(
+                new RegExp(`(?<!\\w)${escapeRegex(stmt.className)}(?=\\s*(?:[,;}]|//|#|/\\*|$))`, 'g')
+            )];
+            const start = matches.at(-1)?.index ?? 0;
+            const range = new vscode.Range(line, start, line, start + stmt.className.length);
 
-                const diag = new vscode.Diagnostic(
-                    range,
-                    `Imported class '${stmt.className}' is not used.`,
-                    vscode.DiagnosticSeverity.Warning
-                );
-                diag.code = DiagnosticCode.ClassNotUsed;
-                diag.source = DIAGNOSTIC_SOURCE;
-                diag.tags = [vscode.DiagnosticTag.Unnecessary];
-                diagnostics.push(diag);
-            }
+            const diag = new vscode.Diagnostic(
+                range,
+                `Imported class '${stmt.className}' is not used.`,
+                vscode.DiagnosticSeverity.Warning
+            );
+            diag.code = DiagnosticCode.ClassNotUsed;
+            diag.source = DIAGNOSTIC_SOURCE;
+            diag.tags = [vscode.DiagnosticTag.Unnecessary];
+            diagnostics.push(diag);
         }
 
         return diagnostics;

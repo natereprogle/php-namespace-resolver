@@ -1,0 +1,14 @@
+.github/**
+.vscode/**
+.vscode-test/**
+src/**
+out/test/**
+out/**/*.map
+out/**/*.d.ts
+node_modules/**
+.oxlintrc.json
+tsconfig.json
+package-lock.json
+.gitignore
+**/.DS_Store
+*.vsix

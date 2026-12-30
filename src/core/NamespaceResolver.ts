@@ -3,9 +3,26 @@ import { ResolvedNamespace } from '../types';
 import { builtInClasses } from '../data/builtInClasses';
 import { getConfig } from '../utils/config';
 import { NamespaceCache } from './NamespaceCache';
+import { extractNamespace } from './phpSyntax';
+
+/** True when PHP finds the class without a `use`: same namespace, or global code using a built-in. */
+export function isResolvableWithoutImport(
+    cache: Pick<NamespaceCache, 'lookup'>,
+    className: string,
+    currentNamespace: string | null
+): boolean {
+    if (!currentNamespace && builtInClasses.has(className)) { return true; }
+
+    const expectedFqcn = currentNamespace ? `${currentNamespace}\\${className}` : className;
+    return cache.lookup(className).some(entry => entry.fqcn === expectedFqcn);
+}
 
 export class NamespaceResolver {
     constructor(private cache: NamespaceCache) {}
+
+    isResolvableWithoutImport(className: string, currentNamespace: string | null): boolean {
+        return isResolvableWithoutImport(this.cache, className, currentNamespace);
+    }
 
     async resolve(className: string): Promise<ResolvedNamespace[]> {
         const results: ResolvedNamespace[] = [];
@@ -35,7 +52,9 @@ export class NamespaceResolver {
         const priority: Record<string, number> = { builtin: 0, global: 1, project: 2, vendor: 3 };
         results.sort((a, b) => priority[a.source] - priority[b.source]);
 
-        return results;
+        // The same class can be indexed twice, e.g. from two workspace folders
+        const seen = new Set<string>();
+        return results.filter(({ fqcn }) => !seen.has(fqcn) && seen.add(fqcn));
     }
 
     async pickNamespace(namespaces: ResolvedNamespace[]): Promise<string | undefined> {
@@ -85,7 +104,7 @@ export class NamespaceResolver {
             try {
                 const raw = await vscode.workspace.fs.readFile(file);
                 const text = Buffer.from(raw).toString('utf8');
-                const namespace = this.extractNamespace(text);
+                const namespace = extractNamespace(text);
 
                 if (namespace) {
                     const fqcn = `${namespace}\\${className}`;
@@ -99,10 +118,5 @@ export class NamespaceResolver {
         }
 
         return results;
-    }
-
-    private extractNamespace(text: string): string | null {
-        const match = text.match(/^(?:namespace|<\?php\s+namespace)\s+(.+?);/m);
-        return match ? match[1].trim() : null;
     }
 }

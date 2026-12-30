@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
+import { CommandTarget } from '../types';
 
-const WORD_WITH_NAMESPACE = /[a-zA-Z0-9\\]+/;
+/** A possibly qualified PHP name, which may contain underscores and non-ASCII letters. */
+export const WORD_WITH_NAMESPACE = /[a-zA-Z0-9_\\\u0080-\uffff]+/;
 
 export function getActiveEditor(): vscode.TextEditor | undefined {
     return vscode.window.activeTextEditor;
@@ -51,4 +53,22 @@ export function resolveClassName(
         return selection;
     }
     return getWordAtSelection(editor, selection);
+}
+
+/**
+ * Quick fixes say which occurrence they apply to. Anything else, such as the URI passed
+ * by the context menu, is not a target and means "use the cursor".
+ */
+export function asCommandTarget(arg: unknown): CommandTarget | undefined {
+    const target = arg as Partial<CommandTarget> | undefined;
+    return typeof target?.line === 'number' && typeof target.uri === 'string'
+        ? target as CommandTarget
+        : undefined;
+}
+
+/** The editor a command should act on, opening the target's document when needed. */
+export async function resolveCommandEditor(target?: CommandTarget): Promise<vscode.TextEditor | undefined> {
+    const active = getActiveEditor();
+    if (!target || active?.document.uri.toString() === target.uri) { return active; }
+    return vscode.window.showTextDocument(vscode.Uri.parse(target.uri));
 }

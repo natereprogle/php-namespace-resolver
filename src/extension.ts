@@ -15,7 +15,8 @@ import { GenerateNamespaceCommand } from './features/GenerateNamespaceCommand';
 import { RemoveUnusedCommand } from './features/RemoveUnusedCommand';
 import { DiagnosticManager } from './features/DiagnosticManager';
 import { PhpCodeActionProvider } from './features/CodeActionProvider';
-import { getConfig } from './utils/config';
+import { SaveHandler } from './features/SaveHandler';
+import { asCommandTarget, resolveCommandEditor } from './utils/editor';
 import { showStatusMessage, disposeStatusBar } from './utils/statusBar';
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -24,7 +25,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const cache = new NamespaceCache(context.storageUri);
     const resolver = new NamespaceResolver(cache);
     const sortManager = new SortManager(parser);
-    const importManager = new ImportManager(parser, (editor) => sortManager.sort(editor));
+    const importManager = new ImportManager(parser, editor => sortManager.sortIfNeeded(editor));
     const generator = new NamespaceGenerator(parser);
 
     const importCommand = new ImportCommand(detector, parser, resolver, importManager);
@@ -32,15 +33,21 @@ export function activate(context: vscode.ExtensionContext): void {
     const sortCommand = new SortCommand(sortManager);
     const generateNsCommand = new GenerateNamespaceCommand(generator);
     const removeUnusedCommand = new RemoveUnusedCommand(detector, parser);
+    const saveHandler = new SaveHandler(detector, parser, cache, sortManager);
+
+    // Started first so that diagnostics know the index is not ready yet
+    void cache.initialize();
     const diagnosticManager = new DiagnosticManager(detector, parser, cache);
 
-    cache.initialize();
-
     context.subscriptions.push(
-        vscode.commands.registerCommand('phpNamespaceResolver.import', async () => {
-            const editor = vscode.window.activeTextEditor;
+        vscode.commands.registerCommand('phpNamespaceResolver.import', async (arg?: unknown) => {
+            const target = asCommandTarget(arg);
+            const editor = await resolveCommandEditor(target);
             if (!editor) { return; }
-            if (editor.selections.length === 1) {
+            if (target) {
+                const position = new vscode.Position(target.line, target.character);
+                await importCommand.importSingle(new vscode.Selection(position, position));
+            } else if (editor.selections.length === 1) {
                 await importCommand.importSingle(editor.selections[0]);
             } else {
                 await importCommand.importMultiple(editor.selections);
@@ -51,10 +58,14 @@ export function activate(context: vscode.ExtensionContext): void {
             return importCommand.importAll();
         }),
 
-        vscode.commands.registerCommand('phpNamespaceResolver.expand', async () => {
-            const editor = vscode.window.activeTextEditor;
+        vscode.commands.registerCommand('phpNamespaceResolver.expand', async (arg?: unknown) => {
+            const target = asCommandTarget(arg);
+            const editor = await resolveCommandEditor(target);
             if (!editor) { return; }
-            if (editor.selections.length === 1) {
+            if (target) {
+                const position = new vscode.Position(target.line, target.character);
+                await expandCommand.expand(new vscode.Selection(position, position));
+            } else if (editor.selections.length === 1) {
                 await expandCommand.expand(editor.selections[0]);
             } else {
                 await expandCommand.expandMultiple(editor.selections);
@@ -62,15 +73,17 @@ export function activate(context: vscode.ExtensionContext): void {
         }),
 
         vscode.commands.registerCommand('phpNamespaceResolver.sort', () => {
-            sortCommand.execute();
+            return sortCommand.execute();
         }),
 
         vscode.commands.registerCommand('phpNamespaceResolver.generateNamespace', () => {
             return generateNsCommand.execute();
         }),
 
-        vscode.commands.registerCommand('phpNamespaceResolver.removeUnused', () => {
-            return removeUnusedCommand.execute();
+        vscode.commands.registerCommand('phpNamespaceResolver.removeUnused', async (arg?: unknown) => {
+            const target = asCommandTarget(arg);
+            await resolveCommandEditor(target);
+            return removeUnusedCommand.execute(target);
         }),
 
         vscode.commands.registerCommand('phpNamespaceResolver.rebuildIndex', async () => {
@@ -91,47 +104,17 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.workspace.onWillSaveTextDocument(event => {
             if (!event || event.document.languageId !== 'php') { return; }
 
-            const needsRemove = getConfig('removeOnSave');
-            const needsSort = getConfig('sortOnSave');
-            if (!needsRemove && !needsSort) { return; }
+            event.waitUntil(Promise.resolve(saveHandler.computeEdits(event.document)));
+        })
+    );
 
-            event.waitUntil(((): Promise<vscode.TextEdit[]> => {
-                const document = event.document;
-                const { useStatements } = parser.parse(document);
-                if (useStatements.length === 0) { return Promise.resolve([]); }
-
-                let stmtsToKeep = useStatements;
-
-                // Filter out unused class imports
-                if (needsRemove) {
-                    const text = document.getText();
-                    const detectedClasses = detector.detectAll(text);
-                    const ignoreList = getConfig('ignoreList');
-                    stmtsToKeep = useStatements.filter(stmt => {
-                        if (stmt.kind !== 'class') { return true; }
-                        if (ignoreList.includes(stmt.className)) { return true; }
-                        if (detectedClasses.includes(stmt.className)) { return true; }
-                        if (text.includes(`${stmt.className}\\`)) { return true; }
-                        return false;
-                    });
-                }
-
-                // Sort remaining imports (or just sort without remove)
-                if (needsSort && stmtsToKeep.length > 1) {
-                    return Promise.resolve(sortManager.computeSortEdits(document, stmtsToKeep));
-                }
-
-                // Remove-only: delete unused lines (reverse order for stable line numbers)
-                if (needsRemove && stmtsToKeep.length < useStatements.length) {
-                    const removed = useStatements.filter(s => !stmtsToKeep.includes(s));
-                    const edits = removed
-                        .sort((a, b) => b.line - a.line)
-                        .map(stmt => vscode.TextEdit.delete(document.lineAt(stmt.line).rangeIncludingLineBreak));
-                    return Promise.resolve(edits);
-                }
-
-                return Promise.resolve([]);
-            })());
+    context.subscriptions.push(
+        vscode.workspace.onDidChangeConfiguration(event => {
+            if (event.affectsConfiguration('phpNamespaceResolver.exclude')) {
+                void cache.rebuild();
+            } else if (event.affectsConfiguration('phpNamespaceResolver')) {
+                diagnosticManager.refreshVisible(true);
+            }
         })
     );
 

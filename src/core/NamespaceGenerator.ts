@@ -87,7 +87,10 @@ export class NamespaceGenerator {
     ): Promise<void> {
         const realLine = lineNumber - 1;
         const text = editor.document.lineAt(realLine).text;
-        const newText = text.replace(/namespace\s+.+/, namespace.trim());
+        const newText = text.replace(/namespace\s+[\w\\]*\s*;?/, match =>
+            // A braced `namespace Foo {` keeps its brace
+            match.endsWith(';') ? namespace.trim() : namespace.trim().replace(/;$/, ' ')
+        );
 
         await editor.edit(textEdit => {
             textEdit.replace(

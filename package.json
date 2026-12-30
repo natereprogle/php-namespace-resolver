@@ -1,12 +1,12 @@
 {
     "name": "php-namespace-resolver-v2",
-    "displayName": "PHP - Namespace Resolver",
+    "displayName": "Namespace Resolver for PHP",
     "description": "Import and expand php namespaces",
     "version": "2.1.4",
     "publisher": "natereprogle",
     "license": "MIT",
     "engines": {
-        "vscode": "^1.125.0"
+        "vscode": "^1.150.0"
     },
     "categories": [
         "Programming Languages",
@@ -37,7 +37,7 @@
         "vscode:prepublish": "npm run compile",
         "compile": "tsc -p ./",
         "watch": "tsc -watch -p ./",
-        "lint": "eslint src/",
+        "lint": "oxlint --deny-warnings src/",
         "test": "npm run test:unit && npm run test:integration",
         "test:unit": "npx mocha out/test/*.test.js",
         "test:integration": "node ./out/test/runTests.js"
@@ -119,7 +119,7 @@
                 "phpNamespaceResolver.autoImportOnSave": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Automatically import all detected classes when a file is saved"
+                    "description": "Automatically import detected classes when a file is saved. Classes with more than one candidate are skipped"
                 },
                 "phpNamespaceResolver.ignoreList": {
                     "type": "array",
@@ -182,32 +182,32 @@
             {
                 "command": "phpNamespaceResolver.import",
                 "key": "ctrl+alt+i",
-                "when": "editorTextFocus"
+                "when": "editorTextFocus && editorLangId == php"
             },
             {
                 "command": "phpNamespaceResolver.importAll",
                 "key": "ctrl+alt+a",
-                "when": "editorTextFocus"
+                "when": "editorTextFocus && editorLangId == php"
             },
             {
                 "command": "phpNamespaceResolver.expand",
                 "key": "ctrl+alt+e",
-                "when": "editorTextFocus"
+                "when": "editorTextFocus && editorLangId == php"
             },
             {
                 "command": "phpNamespaceResolver.sort",
                 "key": "ctrl+alt+s",
-                "when": "editorTextFocus"
+                "when": "editorTextFocus && editorLangId == php"
             },
             {
                 "command": "phpNamespaceResolver.generateNamespace",
                 "key": "ctrl+alt+g",
-                "when": "editorTextFocus"
+                "when": "editorTextFocus && editorLangId == php"
             },
             {
                 "command": "phpNamespaceResolver.removeUnused",
                 "key": "ctrl+alt+r",
-                "when": "editorTextFocus"
+                "when": "editorTextFocus && editorLangId == php"
             }
         ]
     },
@@ -219,14 +219,12 @@
         "url": "https://github.com/natereprogle/php-namespace-resolver/issues"
     },
     "devDependencies": {
-        "@types/mocha": "^10.0.0",
+        "@types/mocha": "^10.0.10",
         "@types/node": "26.x",
-        "@types/vscode": "^1.125.0",
-        "@typescript-eslint/eslint-plugin": "^8.67.0",
-        "@typescript-eslint/parser": "^8.67.0",
-        "@vscode/test-electron": "^3.1.0",
-        "eslint": "^10.8.1",
-        "mocha": "^11.8.0",
-        "typescript": "^6.0.3"
+        "@types/vscode": "^1.150.0",
+        "@vscode/test-electron": "^4.0.0",
+        "mocha": "^12.0.3",
+        "oxlint": "^1.100.0",
+        "typescript": "^7.1.2"
     }
 }

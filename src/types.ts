@@ -1,12 +1,21 @@
 import * as vscode from 'vscode';
 
+export type ImportKind = 'class' | 'function' | 'const';
+
+/** One imported name; a grouped `use` produces several sharing the same `line`. */
 export interface UseStatement {
     text: string;
     line: number;
     fqcn: string;
     alias: string | null;
     className: string;
-    kind: 'class' | 'function' | 'const';
+    kind: ImportKind;
+    /** Last line of the statement, when it spans several. */
+    endLine?: number;
+    /** Line holding this particular name. */
+    nameLine?: number;
+    /** Source of this name within the statement, e.g. `Foo as Bar`. */
+    entry?: string;
 }
 
 export interface DeclarationLines {
@@ -85,6 +94,14 @@ export interface PersistedFileData {
 export interface PersistedIndex {
     version: number;
     files: { [uriString: string]: PersistedFileData };
+}
+
+/** Argument that quick fixes pass to commands, as the cursor may be somewhere else. */
+export interface CommandTarget {
+    uri: string;
+    line: number;
+    character: number;
+    name: string;
 }
 
 export enum DiagnosticCode {

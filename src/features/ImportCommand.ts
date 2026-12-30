@@ -4,6 +4,7 @@ import { DeclarationParser } from '../core/DeclarationParser';
 import { NamespaceResolver } from '../core/NamespaceResolver';
 import { ImportManager } from '../core/ImportManager';
 import { requireActiveEditor, resolveClassName } from '../utils/editor';
+import { getConfig } from '../utils/config';
 import { showStatusMessage } from '../utils/statusBar';
 
 export class ImportCommand {
@@ -92,12 +93,16 @@ export class ImportCommand {
         const editor = requireActiveEditor();
         const text = editor.document.getText();
         const detectedClasses = this.detector.detectAll(text);
-        const importedClasses = this.parser.getImportedClassNames(editor.document);
+        const namespace = this.parser.getNamespace(editor.document);
+        const skip = new Set([
+            ...getConfig('ignoreList'),
+            ...this.parser.getImportedClassNames(editor.document),
+            ...this.parser.getDeclaredClassNames(editor.document),
+        ]);
 
         for (const phpClass of detectedClasses) {
-            if (!importedClasses.includes(phpClass)) {
+            if (!skip.has(phpClass) && !this.resolver.isResolvableWithoutImport(phpClass, namespace)) {
                 await this.importSingle(phpClass);
-                importedClasses.push(phpClass);
             }
         }
     }

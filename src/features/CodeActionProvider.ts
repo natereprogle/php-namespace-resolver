@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { DiagnosticCode } from '../types';
+import { CommandTarget, DiagnosticCode } from '../types';
 
 export class PhpCodeActionProvider implements vscode.CodeActionProvider {
     static readonly providedCodeActionKinds = [
@@ -19,19 +19,26 @@ export class PhpCodeActionProvider implements vscode.CodeActionProvider {
                 continue;
             }
 
+            const target: CommandTarget = {
+                uri: document.uri.toString(),
+                line: diagnostic.range.start.line,
+                character: diagnostic.range.start.character,
+                name: document.getText(diagnostic.range),
+            };
+
             if (diagnostic.code === DiagnosticCode.ClassNotImported) {
-                actions.push(...this.createImportActions(diagnostic));
+                actions.push(...this.createImportActions(diagnostic, target));
             }
 
             if (diagnostic.code === DiagnosticCode.ClassNotUsed) {
-                actions.push(...this.createRemoveActions(diagnostic));
+                actions.push(...this.createRemoveActions(diagnostic, target));
             }
         }
 
         return actions;
     }
 
-    private createImportActions(diagnostic: vscode.Diagnostic): vscode.CodeAction[] {
+    private createImportActions(diagnostic: vscode.Diagnostic, target: CommandTarget): vscode.CodeAction[] {
         const actions: vscode.CodeAction[] = [];
 
         const importAction = new vscode.CodeAction(
@@ -41,6 +48,7 @@ export class PhpCodeActionProvider implements vscode.CodeActionProvider {
         importAction.command = {
             command: 'phpNamespaceResolver.import',
             title: 'Import Class',
+            arguments: [target],
         };
         importAction.diagnostics = [diagnostic];
         importAction.isPreferred = true;
@@ -53,6 +61,7 @@ export class PhpCodeActionProvider implements vscode.CodeActionProvider {
         expandAction.command = {
             command: 'phpNamespaceResolver.expand',
             title: 'Expand Class',
+            arguments: [target],
         };
         expandAction.diagnostics = [diagnostic];
         actions.push(expandAction);
@@ -60,7 +69,7 @@ export class PhpCodeActionProvider implements vscode.CodeActionProvider {
         return actions;
     }
 
-    private createRemoveActions(diagnostic: vscode.Diagnostic): vscode.CodeAction[] {
+    private createRemoveActions(diagnostic: vscode.Diagnostic, target: CommandTarget): vscode.CodeAction[] {
         const actions: vscode.CodeAction[] = [];
 
         const removeOneAction = new vscode.CodeAction(
@@ -69,7 +78,8 @@ export class PhpCodeActionProvider implements vscode.CodeActionProvider {
         );
         removeOneAction.command = {
             command: 'phpNamespaceResolver.removeUnused',
-            title: 'Remove Unused Imports',
+            title: 'Remove Unused Import',
+            arguments: [target],
         };
         removeOneAction.diagnostics = [diagnostic];
         removeOneAction.isPreferred = true;

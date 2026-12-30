@@ -2,9 +2,10 @@ import * as vscode from 'vscode';
 import { CacheEntry, PersistedIndex } from '../types';
 import { getConfig } from '../utils/config';
 import { showStatusMessage } from '../utils/statusBar';
+import { extractDeclarations } from './phpSyntax';
 
 export class NamespaceCache implements vscode.Disposable {
-    private static readonly INDEX_VERSION = 2;
+    private static readonly INDEX_VERSION = 3;
     private static readonly INDEX_FILE_NAME = 'namespace-index.json';
 
     private cache = new Map<string, CacheEntry[]>();
@@ -12,6 +13,7 @@ export class NamespaceCache implements vscode.Disposable {
     private watcher: vscode.FileSystemWatcher | undefined;
     private initialized = false;
     private _indexed = true;
+    private building: Promise<void> | undefined;
     private persistTimer: ReturnType<typeof setTimeout> | undefined;
     private pendingChanges = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -27,10 +29,13 @@ export class NamespaceCache implements vscode.Disposable {
     async initialize(): Promise<void> {
         if (this.initialized) { return; }
         this.initialized = true;
+        // Nothing can be resolved until the index is loaded
+        this._indexed = false;
 
         const loaded = await this.loadPersistedIndex();
 
         if (loaded) {
+            this._indexed = true;
             this._onDidFinishIndexing.fire();
             await this.incrementalUpdate();
             await this.persistIndex();
@@ -50,6 +55,8 @@ export class NamespaceCache implements vscode.Disposable {
     }
 
     async rebuild(): Promise<void> {
+        // Clearing the maps under a running build would lose the files it already indexed
+        await this.building;
         this.cache.clear();
         this.fileIndex.clear();
         await this.buildIndex();
@@ -70,8 +77,12 @@ export class NamespaceCache implements vscode.Disposable {
         this.fileIndex.clear();
     }
 
-    private async buildIndex(): Promise<void> {
-        if (!this._indexed) { return; }
+    private buildIndex(): Promise<void> {
+        this.building ??= this.runBuild().finally(() => { this.building = undefined; });
+        return this.building;
+    }
+
+    private async runBuild(): Promise<void> {
         this._indexed = false;
 
         showStatusMessage('$(sync~spin) PHP Namespace Resolver: Indexing...', 60000);
@@ -131,6 +142,7 @@ export class NamespaceCache implements vscode.Disposable {
             const STAT_BATCH = 256;
             const toIndex: vscode.Uri[] = [];
             const seenUris = new Set<string>();
+            let removed = false;
 
             for (let i = 0; i < files.length; i += STAT_BATCH) {
                 const batch = files.slice(i, i + STAT_BATCH);
@@ -157,6 +169,7 @@ export class NamespaceCache implements vscode.Disposable {
             for (const uriString of this.fileIndex.keys()) {
                 if (!seenUris.has(uriString)) {
                     this.removeFile(vscode.Uri.parse(uriString));
+                    removed = true;
                 }
             }
 
@@ -166,7 +179,7 @@ export class NamespaceCache implements vscode.Disposable {
                 await Promise.all(batch.map(uri => this.indexFile(uri)));
             }
 
-            const changed = toIndex.length > 0;
+            const changed = removed || toIndex.length > 0;
 
             if (changed) {
                 this._onDidFinishIndexing.fire();
@@ -193,24 +206,14 @@ export class NamespaceCache implements vscode.Disposable {
 
             this.removeFile(uri);
 
-            const nsMatch = text.match(/^(?:namespace|<\?php\s+namespace)\s+(.+?);/m);
-            const namespace = nsMatch ? nsMatch[1].trim() : null;
-            const entries: { fqcn: string; className: string }[] = [];
-
-            const declRegex = /^\s*(?:abstract\s+|final\s+|readonly\s+)*(?:class|trait|interface|enum)\s+(\w+)/gm;
-            let match: RegExpExecArray | null;
-
-            while ((match = declRegex.exec(text)) !== null) {
-                const className = match[1];
-                const fqcn = namespace ? `${namespace}\\${className}` : className;
-
-                const cacheEntry: CacheEntry = { fqcn, uri, className };
-
-                if (!this.cache.has(className)) {
-                    this.cache.set(className, []);
+            const entries = extractDeclarations(text);
+            for (const { fqcn, className } of entries) {
+                const cached = this.cache.get(className);
+                if (cached) {
+                    cached.push({ fqcn, uri, className });
+                } else {
+                    this.cache.set(className, [{ fqcn, uri, className }]);
                 }
-                this.cache.get(className)!.push(cacheEntry);
-                entries.push({ fqcn, className });
             }
 
             this.fileIndex.set(uriString, { mtime: stat.mtime, entries });

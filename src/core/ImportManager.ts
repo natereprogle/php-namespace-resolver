@@ -3,6 +3,8 @@ import { UseStatement, DeclarationLines } from '../types';
 import { DeclarationParser } from './DeclarationParser';
 import { getConfig } from '../utils/config';
 import { showStatusMessage } from '../utils/statusBar';
+import { WORD_WITH_NAMESPACE } from '../utils/editor';
+import { renderUseStatement } from './useStatements';
 
 export class ImportManager {
     constructor(
@@ -95,14 +97,20 @@ export class ImportManager {
         useStatements: UseStatement[]
     ): Promise<void> {
         const baseName = fqcn.split('\\').pop();
-        const existing = useStatements.find(stmt => stmt.className === baseName);
+        const existing = useStatements.find(stmt => stmt.kind === 'class' && stmt.className === baseName);
 
         if (!existing) { return; }
 
+        // Keep the other names when the replaced one is part of a grouped import
+        const lines = editor.document.getText().split(/\r?\n/);
+        const siblings = useStatements.filter(stmt => stmt.line === existing.line);
+        const remaining = renderUseStatement(lines, siblings, siblings.filter(stmt => stmt !== existing));
+        const endLine = existing.endLine ?? existing.line;
+
         await editor.edit(textEdit => {
             textEdit.replace(
-                new vscode.Range(existing.line, 0, existing.line, existing.text.length),
-                `use ${fqcn};`
+                new vscode.Range(existing.line, 0, endLine, lines[endLine].length),
+                `${remaining === null ? '' : remaining + '\n'}use ${fqcn};`
             );
         });
 
@@ -133,7 +141,7 @@ export class ImportManager {
     ): Promise<void> {
         const wordRange = editor.document.getWordRangeAtPosition(
             selection.active,
-            /[a-zA-Z0-9\\]+/
+            WORD_WITH_NAMESPACE
         );
 
         if (!wordRange) { return; }
@@ -160,7 +168,7 @@ export class ImportManager {
         for (const { selection, fqcn } of replacements) {
             const wordRange = editor.document.getWordRangeAtPosition(
                 selection.active,
-                /[a-zA-Z0-9\\]+/
+                WORD_WITH_NAMESPACE
             );
             if (wordRange) {
                 edits.push({ range: wordRange, text: prefix + fqcn });

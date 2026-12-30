@@ -16,7 +16,13 @@ Import, expand, sort, and manage PHP namespaces with full PHP 8+ support. Detect
 - Fixed classes without a namespace always showing other non-namespaced classes as not imported.
 - Added additional classes introduced in PHP 8.4 and 8.5 to `builtInClasses.ts`
   - The comment in this file states that the classes listed are non-namespaced classes, yet it lists classes that **are** namespaced, such as `Render\\Engine`, so I just included the new ones regardless of namespacing or not.
-- Updated dependencies
+- Removing an unused name from a grouped import (`use App\{Foo, Bar};`) keeps the names still in use.
+- Imports used only in multi-line `implements` lists, generic PHPDoc types, or as lowercase classes such as `stdClass` are no longer reported as unused and removed.
+- Sorting keeps comments between imports.
+- Quick fixes act on the highlighted class instead of the cursor position.
+- `autoImportOnSave` now works. Classes with several candidates are left for you to choose.
+- Generate Namespace follows Composer: merged `autoload`/`autoload-dev` paths, the most specific mapping first, and root mappings.
+- Updated dependencies, moved to TypeScript 7, and replaced ESLint with Oxlint
   - Dependency update was required to fix unit tests failing on macOS, as `@vscode/test-electron` could not launch.
 
 ## Features
@@ -79,7 +85,7 @@ You can override these defaults in your VS Code settings.
     "phpNamespaceResolver.sortMode": "natural",            // Sort mode: "natural", "length", or "alphabetical"
     "phpNamespaceResolver.leadingSeparator": true,         // Prepend leading backslash when expanding
     "phpNamespaceResolver.removeOnSave": false,            // Remove unused imports on save
-    "phpNamespaceResolver.autoImportOnSave": false,        // Auto import all detected classes on save
+    "phpNamespaceResolver.autoImportOnSave": false,        // Auto import classes with a single match on save
     "phpNamespaceResolver.ignoreList": [],                 // Class names to exclude from diagnostics (e.g. ["Yii"])
     "phpNamespaceResolver.highlightNotImported": true,     // Show warnings for unimported classes
     "phpNamespaceResolver.highlightNotUsed": true          // Show hints for unused imports

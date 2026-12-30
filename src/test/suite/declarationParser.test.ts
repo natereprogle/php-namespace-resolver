@@ -143,14 +143,12 @@ suite('DeclarationParser (VS Code Integration)', () => {
         assert.strictEqual(declarationLines.namespace, 1);
     });
 
-    test('should set phpTag but not namespace for <?php namespace on same line', async () => {
-        const doc = await createDocument(
-            '<?php namespace App\\Controllers;\n\nclass Foo {}'
-        );
+    test('should set both phpTag and namespace for <?php namespace on same line', async () => {
+        const doc = await createDocument('<?php namespace App\\Controllers;\n\nclass Foo {}');
         const { declarationLines } = parser.parse(doc);
-        // startsWith('<?php') fires first, so phpTag is set but namespace is not
         assert.strictEqual(declarationLines.phpTag, 1);
-        assert.strictEqual(declarationLines.namespace, null);
+        assert.strictEqual(declarationLines.namespace, 1);
+        assert.strictEqual(parser.getNamespace(doc), 'App\\Controllers');
     });
 
     test('should return null for malformed use statement without semicolon', async () => {
